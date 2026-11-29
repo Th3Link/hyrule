@@ -42,7 +42,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:18.6
+          image: postgres:18.7
           # No dropped capabilities here: the official postgres image starts as
           # root and chowns/chmods the data dir itself before switching to the
           # postgres user - dropping ALL breaks that startup step.
