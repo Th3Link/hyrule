@@ -44,7 +44,7 @@ spec:
           containerPort: 443
       additionalContainers:
         - name: tailscale
-          image: tailscale/tailscale:v1.104.7
+          image: tailscale/tailscale:v1.106.4
           serviceAccountName: traefik
           securityContext:
             capabilities:
