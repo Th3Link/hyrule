@@ -25,7 +25,7 @@ Code, design and settings: <https://github.com/curvyo/factory>.
 | Which VMs may be used | `factory-machines` in `apps/controllers/factory.yaml` | pull request here |
 | On/off switch | `suspend:` in `apps/controllers/factory.yaml` | pull request here |
 | SSH key of the dispatcher | `apps/controllers/factory-secrets.yaml` (encrypted) | normally never |
-| GitHub token | `apps/controllers/factory-github-secret.yaml` (encrypted) | "GitHub token" below |
+| GitHub token | `apps/controllers/factory-github-secret.yaml` (encrypted; template next to it, `.unencrypted`) | "GitHub token" below |
 | Claude login of the workers | on each VM | "Claude login on a VM" below |
 
 Nothing is applied by hand. Flux applies what is merged to `main` here, within a few minutes.
@@ -109,22 +109,34 @@ status issue.
    Organisation permissions: **Projects** read-only.
 4. Expiration: up to one year. Put the date in your calendar; an expired token shows up as
    `HTTP 401` in the log.
-5. In a clone of this repository, on a new branch:
+5. In a clone of this repository, copy the template (the template itself stays as it is; this
+   repository is public, the real token must only ever be in the encrypted file):
 
 ```bash
-read -rs TOKEN
+cp apps/controllers/factory-github-secret.yaml.unencrypted apps/controllers/factory-github-secret.yaml
 ```
 
-   Paste the token, press Enter (nothing is shown). Then:
+6. Open `apps/controllers/factory-github-secret.yaml` in an editor and replace
+   `PASTE_THE_TOKEN_HERE` with the token. Then encrypt it in place (needs no private key):
 
 ```bash
-kubectl create secret generic factory-github -n factory --from-literal=GH_TOKEN="$TOKEN" --dry-run=client -o yaml | sops --encrypt --filename-override apps/controllers/factory-github-secret.yaml /dev/stdin > apps/controllers/factory-github-secret.yaml; unset TOKEN
+sops --encrypt --in-place apps/controllers/factory-github-secret.yaml
 ```
 
-   This writes the encrypted file; it does not touch the cluster and needs no private key.
-6. The first time only: add the line `- factory-github-secret.yaml` at the end of
-   `apps/controllers/kustomization.yaml`.
-7. Commit both files, open a pull request, merge. Renewal later is steps 1 to 5 and 7.
+7. Check that the token is gone from the file; this must print nothing:
+
+```bash
+grep -n "github_pat_\|PASTE_THE_TOKEN_HERE" apps/controllers/factory-github-secret.yaml
+```
+
+8. The first time only, register the file:
+
+```bash
+echo "- factory-github-secret.yaml" >> apps/controllers/kustomization.yaml
+```
+
+9. Commit `factory-github-secret.yaml` and `kustomization.yaml`, push, merge. Renewal later is
+   steps 1 to 7 and 9.
 
 A fine-grained token belongs to exactly one owner (one organisation or one user account).
 Repositories of a second owner need a second token; the dispatcher does not support that yet.
