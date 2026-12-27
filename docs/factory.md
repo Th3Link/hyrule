@@ -45,8 +45,7 @@ Nothing is applied by hand. Flux applies what is merged to `main` here, within a
 
 ## Is it running?
 
-Look at the status issue first; its table carries the time of the last run. If that is older
-than about 20 minutes:
+The status issue shows what the dispatcher decided last. Whether it still runs, the cluster tells:
 
 ```bash
 kubectl -n factory get cronjob dispatcher
