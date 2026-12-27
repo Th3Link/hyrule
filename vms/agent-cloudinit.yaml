@@ -15,6 +15,8 @@ stringData:
         shell: /bin/bash
         ssh_authorized_keys:
           - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHMhqgRbcaB/sGn9nbfZg/EKx2ncw5mGHFxLFSelZhHt marc@luehr.dev
+          # factory dispatcher (apps/controllers/factory.yaml); private half in factory-secrets.yaml
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICxRGvFMNXwhw9Ysmr4E1sQ/rzs5gVHtvrLuWMW5C2VY factory-dispatcher
 
     growpart:
       mode: auto
