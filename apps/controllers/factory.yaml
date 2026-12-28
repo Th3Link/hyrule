@@ -27,8 +27,7 @@ metadata:
   namespace: factory
 spec:
   # The on/off switch of the factory: true = paused, false = running.
-  # Stays true until the GitHub token exists (docs/factory.md, "First start").
-  suspend: true
+  suspend: false
   schedule: "*/10 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
@@ -57,6 +56,14 @@ spec:
                     secretKeyRef:
                       name: factory-github
                       key: GH_TOKEN
+                # One Claude login for all workers (docs/factory.md); without the secret
+                # each VM uses its own login.
+                - name: FACTORY_WORKER_CLAUDE_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: factory-claude
+                      key: CLAUDE_CODE_OAUTH_TOKEN
+                      optional: true
                 - name: FACTORY_MACHINES
                   valueFrom:
                     configMapKeyRef:

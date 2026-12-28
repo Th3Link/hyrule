@@ -26,7 +26,7 @@ Code, design and settings: <https://github.com/curvyo/factory>.
 | On/off switch | `suspend:` in `apps/controllers/factory.yaml` | pull request here |
 | SSH key of the dispatcher | `apps/controllers/factory-secrets.yaml` (encrypted) | normally never |
 | GitHub token | `apps/controllers/factory-github-secret.yaml` (encrypted; template next to it, `.unencrypted`) | "GitHub token" below |
-| Claude login of the workers | on each VM | "Claude login on a VM" below |
+| Claude login of the workers | `apps/controllers/factory-claude-secret.yaml` (encrypted; template next to it) | "Claude login of the workers" below |
 
 Nothing is applied by hand. Flux applies what is merged to `main` here, within a few minutes.
 
@@ -38,7 +38,7 @@ Nothing is applied by hand. Flux applies what is merged to `main` here, within a
    `factory-dispatcher` → Package settings → Change visibility → Public. (It contains only the
    program and `factory.toml`, no secrets.)
 3. Create the GitHub token and add it here: "GitHub token" below.
-4. Renew the Claude login on every VM: "Claude login on a VM" below.
+4. Add the Claude token for the workers: "Claude login of the workers" below.
 5. Switch it on: in `apps/controllers/factory.yaml` change `suspend: true` to `suspend: false`.
    Steps 3 and 5 can be one pull request.
 6. After the merge wait up to 15 minutes, then check with "Is it running?".
@@ -141,21 +141,49 @@ echo "- factory-github-secret.yaml" >> apps/controllers/kustomization.yaml
 A fine-grained token belongs to exactly one owner (one organisation or one user account).
 Repositories of a second owner need a second token; the dispatcher does not support that yet.
 
-## Claude login on a VM
+## Claude login of the workers
 
-Workers use the Claude login of the VM. If a worker ends at once with
-`OAuth session expired`, log in again:
+All workers share one long-lived Claude token, stored here as an encrypted secret. The
+dispatcher hands it to a worker at every start; nobody logs in on a VM. The token is valid for
+one year and counts against your Claude subscription.
+
+1. On your own computer (needs a browser once):
 
 ```bash
-ssh navi
-claude
+claude setup-token
 ```
 
-In Claude type `/login`, follow the link, then `/exit`. Repeat for impa, midna and phai.
+   It prints a token starting with `sk-ant-oat`. Put the expiry date in your calendar.
+2. In a clone of this repository, copy the template (the template itself stays as it is):
 
-A login that lasts a year without a browser on the VM: run `claude setup-token` on your own
-computer, then on each VM write the printed value into `~/factory/env` as one line
-`CLAUDE_CODE_OAUTH_TOKEN=<value>` (`chmod 600 ~/factory/env`).
+```bash
+cp apps/controllers/factory-claude-secret.yaml.unencrypted apps/controllers/factory-claude-secret.yaml
+```
+
+3. Open `apps/controllers/factory-claude-secret.yaml`, replace `PASTE_THE_TOKEN_HERE` with the
+   token, then encrypt in place:
+
+```bash
+sops --encrypt --in-place apps/controllers/factory-claude-secret.yaml
+```
+
+4. This must print nothing:
+
+```bash
+grep -n "sk-ant-\|PASTE_THE_TOKEN_HERE" apps/controllers/factory-claude-secret.yaml
+```
+
+5. The first time only, register the file:
+
+```bash
+echo "- factory-claude-secret.yaml" >> apps/controllers/kustomization.yaml
+```
+
+6. Commit `factory-claude-secret.yaml` and `kustomization.yaml`, push, merge. A renewed token is
+   used from the next worker start on.
+
+A worker that ends at once with `OAuth session expired` or `Failed to authenticate` means the
+token is missing, expired or revoked: repeat the steps.
 
 ## What a worker is doing
 
