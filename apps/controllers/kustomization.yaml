@@ -21,3 +21,6 @@ resources:
 - siyuan-secrets.yaml
 - yuvomi.yaml
 - yuvomi-secrets.yaml
+- factory.yaml
+- factory-secrets.yaml
+- factory-github-secret.yaml

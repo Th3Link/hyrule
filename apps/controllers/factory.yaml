@@ -1,0 +1,77 @@
+# Software factory dispatcher (https://github.com/curvyo/factory): every ten minutes
+# one short run compares the GitHub issues with what the agent VMs (vms/) are doing
+# and starts, resumes or stops workers over SSH. No model runs here.
+# How to operate it: docs/factory.md
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: factory
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/warn: baseline
+---
+# The machines the dispatcher may use, as name=user@host (the SSH services in vms/ssh.yaml)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: factory-machines
+  namespace: factory
+data:
+  FACTORY_MACHINES: navi=marc@navi-ssh.vms.svc,impa=marc@impa-ssh.vms.svc,midna=marc@midna-ssh.vms.svc,phai=marc@phai-ssh.vms.svc
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dispatcher
+  namespace: factory
+spec:
+  # The on/off switch of the factory: true = paused, false = running.
+  # Stays true until the GitHub token exists (docs/factory.md, "First start").
+  suspend: true
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 540
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dispatcher
+              image: ghcr.io/curvyo/factory-dispatcher:latest
+              env:
+                - name: GH_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: factory-github
+                      key: GH_TOKEN
+                - name: FACTORY_MACHINES
+                  valueFrom:
+                    configMapKeyRef:
+                      name: factory-machines
+                      key: FACTORY_MACHINES
+              volumeMounts:
+                - name: ssh
+                  mountPath: /home/factory/.ssh
+                  readOnly: true
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+          volumes:
+            - name: ssh
+              secret:
+                secretName: factory-ssh
+                defaultMode: 0400
