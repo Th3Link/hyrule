@@ -23,3 +23,4 @@ resources:
 - yuvomi-secrets.yaml
 - factory.yaml
 - factory-secrets.yaml
+- factory-github-secret.yaml
