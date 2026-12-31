@@ -81,6 +81,25 @@ Typical errors in the log:
 | `Permission denied (publickey)` | VM was rebuilt without the dispatcher key | the key is in `vms/agent-cloudinit.yaml`; rebuild picks it up |
 | `Host key verification failed` | VM was rebuilt, its host key changed | ask Claude to refresh `known_hosts` in `factory-secrets.yaml` |
 
+## The checkpoint report
+
+Every second day at 18:00 (German time) a second small job, `report` in
+`apps/controllers/factory.yaml`, writes a new issue with the label `factory:report` into the
+factory repository: per repository the pull requests merged since the last report, what each
+one changes, how to try it and the commit before it (to go back), then what is being built,
+stalled or waiting for you. Nothing was held back for you to approve; the report is where you
+look at what happened. Read the newest one:
+<https://github.com/curvyo/factory/issues?q=label%3Afactory%3Areport>
+
+Write one right now instead of waiting:
+
+```bash
+kubectl -n factory create job --from=cronjob/report report-$(date +%s)
+```
+
+Pausing the factory (`suspend:` of the dispatcher) does not pause the report; it has its own
+`suspend:` line if you ever want it off.
+
 ## Pause and resume
 
 Set `suspend: true` (pause) or `suspend: false` (run) in `apps/controllers/factory.yaml`,
