@@ -5,6 +5,12 @@ name: Check
 
 on:
   pull_request:
+  workflow_call: # for other repositories that Flux deploys from
+    inputs:
+      source:
+        description: Name of the calling repository's GitRepository in clusters/hyrule
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -17,10 +23,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      SOURCE: ${{ inputs.source }}
+      SCRIPTS: ${{ inputs.source && '.hyrule/.github/scripts' || '.github/scripts' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # the merge commit and main as its first parent
+          persist-credentials: false
+
+      - name: Get the scripts and the cluster definition
+        if: inputs.source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Th3Link/hyrule
+          path: .hyrule
           persist-credentials: false
 
       - name: Install kubeconform
@@ -34,7 +51,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
 
       - name: Render manifests and Helm charts
-        run: python3 .github/scripts/render.py . "$RUNNER_TEMP/new"
+        run: python3 "$SCRIPTS/render.py" . "$RUNNER_TEMP/new" ${SOURCE:+"$SOURCE" .hyrule}
 
       - name: Validate against the Kubernetes schemas
         run: |
@@ -48,7 +65,7 @@ jobs:
       - name: Compare with main
         run: |
           git worktree add -q "$RUNNER_TEMP/main" HEAD^1
-          python3 .github/scripts/render.py "$RUNNER_TEMP/main" "$RUNNER_TEMP/old" \
+          python3 "$SCRIPTS/render.py" "$RUNNER_TEMP/main" "$RUNNER_TEMP/old" ${SOURCE:+"$SOURCE" .hyrule} \
             || echo "::warning::main does not render, the comparison is incomplete"
           {
             echo '### Changes in the cluster'
@@ -59,7 +76,7 @@ jobs:
 
       - name: New images exist for amd64
         run: |
-          python3 .github/scripts/new-images.py "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | while read -r image; do
+          python3 "$SCRIPTS/new-images.py" "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | while read -r image; do
             [ -n "$image" ] || continue
             echo "$image"
             docker manifest inspect --verbose "$image" \

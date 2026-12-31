@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Render everything Flux would deploy from this repository into one directory.
+"""Render everything Flux would deploy from a repository into one directory.
 
-    render.py <repo> <output-dir>
+    render.py <repo> <output-dir> [<source> <hyrule-dir>]
 
-Builds each Flux Kustomization in clusters/hyrule that points at this repository
-and renders every HelmRelease with its chart version and values. Needs no
-cluster and no secrets: SOPS secrets stay encrypted and are left out.
+Builds each Flux Kustomization in clusters/hyrule that points at <repo> and
+renders every HelmRelease with its chart version and values. For a repository
+other than hyrule, <source> is its GitRepository name and <hyrule-dir> a checkout
+of hyrule. Needs no cluster and no secrets: SOPS secrets stay encrypted and are
+left out.
 Any failure ends the run with exit code 1.
 """
 import pathlib
@@ -42,12 +44,13 @@ def docs(text):
     return out
 
 
-def flux_paths(repo):
-    for f in sorted((repo / "clusters/hyrule").glob("*.yaml")):
+def flux_paths(repo, source, hyrule):
+    for f in sorted((hyrule / "clusters/hyrule").glob("*.yaml")):
         for d in docs(f.read_text()):
-            if d["kind"] == "Kustomization" and d["spec"]["sourceRef"]["name"] == "flux-system":
+            if d["kind"] == "Kustomization" and d["spec"]["sourceRef"]["name"] == source:
                 yield d["metadata"]["name"], repo / d["spec"]["path"]
-    yield "flux-system", repo / "clusters/hyrule/flux-system"
+    if source == "flux-system":
+        yield "flux-system", repo / "clusters/hyrule/flux-system"
 
 
 def chart_args(hr, sources, tmp):
@@ -87,14 +90,19 @@ def write(out, name, objects):
 def main():
     global KUBE_VERSION
     repo, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2])
+    source, hyrule = sys.argv[3:5] or ("flux-system", repo)
+    hyrule = pathlib.Path(hyrule)
     out.mkdir(parents=True, exist_ok=True)
-    talos = (repo / "talos/nodes/demise.yaml").read_text()
+    talos = (hyrule / "talos/nodes/demise.yaml").read_text()
     KUBE_VERSION = talos.split("ghcr.io/siderolabs/kubelet:v")[1].split()[0]
     (out / "kube-version").write_text(KUBE_VERSION)
 
     errors, objects = [], []
     with ThreadPoolExecutor(8) as pool, tempfile.TemporaryDirectory() as tmp:
-        builds = [(n, pool.submit(run, "kubectl", "kustomize", str(p))) for n, p in flux_paths(repo)]
+        builds = [(n, pool.submit(run, "kubectl", "kustomize", str(p)))
+                  for n, p in flux_paths(repo, source, hyrule)]
+        if not builds:
+            sys.exit(f"no Kustomization uses the source {source}")
         for name, job in builds:
             try:
                 built = docs(job.result())
