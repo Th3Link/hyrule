@@ -52,6 +52,14 @@ metadata:
   namespace: navidrome
 spec:
   replicas: 1
+  # RWO volume: stop the old pod first, otherwise a new pod on another node waits
+  # forever. Not `type: Recreate`: server-side apply (Flux) cannot remove the
+  # defaulted rollingUpdate block from the live Deployment, so the API rejects it.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: navidrome
