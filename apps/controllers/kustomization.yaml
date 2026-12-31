@@ -24,3 +24,4 @@ resources:
 - factory.yaml
 - factory-secrets.yaml
 - factory-github-secret.yaml
+- factory-claude-secret.yaml
