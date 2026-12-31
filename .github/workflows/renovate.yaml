@@ -26,3 +26,5 @@ jobs:
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
+          # Docker Hub refuses more than 10 pages without a login, and without its data there are no release dates
+          RENOVATE_DOCKER_MAX_PAGES: "10"
