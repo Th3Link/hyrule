@@ -1,0 +1,46 @@
+---
+# Flux reports every rollout as commit status on GitHub (green tick or red cross
+# next to the commit). .github/workflows/flux-alert.yaml turns a failure into an
+# issue assigned to the owner, which GitHub sends by e-mail.
+# The token (secret flux-github-status) may only write commit statuses.
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Provider
+metadata:
+  name: github-status
+  namespace: flux-system
+spec:
+  type: github
+  address: https://github.com/Th3Link/hyrule
+  secretRef:
+    name: flux-github-status
+---
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Alert
+metadata:
+  name: github-status
+  namespace: flux-system
+spec:
+  providerRef:
+    name: github-status
+  eventSeverity: info
+  # Listed one by one: only Kustomizations built from this repository
+  eventSources:
+    - kind: Kustomization
+      name: flux-system
+    - kind: Kustomization
+      name: infra-base-controllers
+    - kind: Kustomization
+      name: infra-base-configs
+    - kind: Kustomization
+      name: infra-controllers
+    - kind: Kustomization
+      name: infra-configs
+    - kind: Kustomization
+      name: apps-controllers
+    - kind: Kustomization
+      name: apps-configs
+    - kind: Kustomization
+      name: vms
+  # Waiting for another Kustomization is neither success nor failure
+  exclusionList:
+    - "^Dependencies do not meet ready condition"

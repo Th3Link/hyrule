@@ -9,3 +9,5 @@ resources:
 - est-clients.yaml
 - time-server.yaml
 - hyrule-privat-secrets.yaml
+- flux-alerts-secret.yaml
+- flux-alerts.yaml
