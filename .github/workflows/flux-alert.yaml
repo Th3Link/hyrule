@@ -5,6 +5,7 @@ name: Flux alert
 
 on:
   status:
+  workflow_call: # for other repositories that Flux deploys from, also on `status`
 
 permissions:
   issues: write
