@@ -142,6 +142,85 @@
       ],
       "groupName": "nextcloud image",
       "separateMultipleMajor": true
+    },
+    {
+      "description": "ghcr.io has no release dates, take versions and dates from the GitHub releases",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/home-assistant/home-assistant"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "home-assistant/core"
+    },
+    {
+      "description": "ghcr.io has no release dates, take versions and dates from the GitHub releases",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/coder/code-server"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "coder/code-server",
+      "extractVersion": "^v(?<version>.+)$"
+    },
+    {
+      "description": "ghcr.io has no release dates, take versions and dates from the GitHub releases",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/ulsklyc/yuvomi"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "ulsklyc/yuvomi",
+      "extractVersion": "^v(?<version>.+)$"
+    },
+    {
+      "description": "Merge automatically: patch and minor of small apps, 3 days after the release",
+      "matchDepNames": [
+        "ghcr.io/ulsklyc/yuvomi",
+        "b3log/siyuan",
+        "deluan/navidrome",
+        "redis",
+        "tailscale/tailscale",
+        "ghcr.io/coder/code-server"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Merge automatically: patches of Home Assistant, Traefik and the app charts, 3 days after the release",
+      "matchDepNames": [
+        "ghcr.io/home-assistant/home-assistant",
+        "traefik",
+        "home-assistant"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true,
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Merge automatically: patches of the Nextcloud chart (the image has its own rule and stays manual)",
+      "matchDatasources": [
+        "helm"
+      ],
+      "matchDepNames": [
+        "nextcloud"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true,
+      "minimumReleaseAge": "3 days"
     }
   ]
 }
