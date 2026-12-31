@@ -1,0 +1,68 @@
+# Checks every pull request without access to the cluster or to any secret:
+# runs on GitHub's machines with a read-only token, also for forks.
+# `check` is a required status check for main (ruleset protect-main).
+name: Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and main as its first parent
+          persist-credentials: false
+
+      - name: Install kubeconform
+        env:
+          VERSION: v0.8.0
+          SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/kubeconform.tar.gz" \
+            "https://github.com/yannh/kubeconform/releases/download/$VERSION/kubeconform-linux-amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/kubeconform.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
+
+      - name: Render manifests and Helm charts
+        run: python3 .github/scripts/render.py . "$RUNNER_TEMP/new"
+
+      - name: Validate against the Kubernetes schemas
+        run: |
+          "$RUNNER_TEMP/kubeconform" -strict -summary \
+            -kubernetes-version "$(cat "$RUNNER_TEMP/new/kube-version")" \
+            -skip CustomResourceDefinition -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            "$RUNNER_TEMP"/new/*.yaml
+
+      - name: Compare with main
+        run: |
+          git worktree add -q "$RUNNER_TEMP/main" HEAD^1
+          python3 .github/scripts/render.py "$RUNNER_TEMP/main" "$RUNNER_TEMP/old" \
+            || echo "::warning::main does not render, the comparison is incomplete"
+          {
+            echo '### Changes in the cluster'
+            echo '```diff'
+            diff -ru -I 'checksum/secret' "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | sed "s|$RUNNER_TEMP/||g" | head -c 900000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: New images exist for amd64
+        run: |
+          python3 .github/scripts/new-images.py "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | while read -r image; do
+            [ -n "$image" ] || continue
+            echo "$image"
+            docker manifest inspect --verbose "$image" \
+              | jq -e '[.] | flatten | any(.Descriptor.platform.architecture == "amd64")' > /dev/null \
+              || { echo "::error::$image not found for amd64"; exit 1; }
+          done

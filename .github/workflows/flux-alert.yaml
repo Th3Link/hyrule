@@ -1,0 +1,50 @@
+# Opens an issue when Flux reports a failed rollout and closes it when the
+# rollout has recovered. GitHub sends both by e-mail to the assignee.
+# The statuses come from infrastructure/configs/flux-alerts.yaml.
+name: Flux alert
+
+on:
+  status:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: flux-alert-${{ github.event.context }}
+
+jobs:
+  issue:
+    if: startsWith(github.event.context, 'kustomization/') && github.event.state != 'pending'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      CONTEXT: ${{ github.event.context }}
+      STATE: ${{ github.event.state }}
+      DESCRIPTION: ${{ github.event.description }}
+      SHA: ${{ github.event.sha }}
+    steps:
+      - run: |
+          name=$(cut -d/ -f2 <<< "$CONTEXT")
+          title="Flux: $name is failing"
+          issue=$(gh issue list --state open --label flux-alert --limit 100 --json number,title \
+            | jq -r --arg t "$title" 'map(select(.title == $t))[0].number // empty')
+
+          if [ "$STATE" = success ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Recovered with $SHA."
+            exit 0
+          fi
+          [ -z "$issue" ] || exit 0
+
+          gh label create flux-alert --color B60205 --description "Rollout problem reported by Flux" --force
+          gh issue create --title "$title" --label flux-alert --assignee "$OWNER" --body "@$OWNER Flux could not roll out $SHA: **$DESCRIPTION**
+
+          What is wrong:
+
+          \`\`\`bash
+          kubectl -n flux-system describe kustomization $name
+          \`\`\`
+
+          This issue closes itself when the rollout has recovered."
