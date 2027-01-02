@@ -1,0 +1,151 @@
+# Receives logs from devices outside the cluster (docs/external-logs/README.md):
+# - https://logs.luehr.dev with a password: servers, laptops, VMs
+# - syslog.luehr.dev:514 (UDP and TCP), only from the home network: NAS, ESP32, ...
+# Config: log-gateway-config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-gateway
+  namespace: monitoring
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: log-gateway
+  template:
+    metadata:
+      labels:
+        app: log-gateway
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vector
+          image: docker.io/timberio/vector:0.64.0-distroless-libc
+          args: ["--config", "/etc/vector/vector.yaml"]
+          env:
+            - name: VECTOR_THREADS
+              value: "2"
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: syslog-udp
+              containerPort: 5514
+              protocol: UDP
+            - name: syslog-tcp
+              containerPort: 5514
+            - name: metrics
+              containerPort: 9598
+          readinessProbe:
+            tcpSocket:
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 384Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/vector
+              readOnly: true
+            - name: password
+              mountPath: /secrets
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/vector
+      volumes:
+        - name: config
+          configMap:
+            name: log-gateway
+        - name: password
+          secret:
+            secretName: log-gateway
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: log-gateway
+  namespace: monitoring
+spec:
+  selector:
+    app: log-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: log-gateway
+  namespace: monitoring
+spec:
+  rules:
+    - host: logs.luehr.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: log-gateway
+                port:
+                  name: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: syslog
+  namespace: monitoring
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: "192.168.178.227,fd00::227"
+spec:
+  type: LoadBalancer
+  # Keeps the address of the device
+  externalTrafficPolicy: Local
+  # Syslog has no password: home network only
+  loadBalancerSourceRanges:
+    - 192.168.178.0/24
+    - fd00::/64
+  ipFamilyPolicy: RequireDualStack
+  ipFamilies: [IPv4, IPv6]
+  selector:
+    app: log-gateway
+  ports:
+    - name: udp
+      protocol: UDP
+      port: 514
+      targetPort: syslog-udp
+    - name: tcp
+      port: 514
+      targetPort: syslog-tcp
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: log-gateway
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: log-gateway
+  podMetricsEndpoints:
+    - port: metrics

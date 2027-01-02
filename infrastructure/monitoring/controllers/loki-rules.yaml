@@ -6,7 +6,7 @@ groups:
     rules:
       - record: loki:failed_logins:count10m
         expr: |
-          sum by (namespace, app) (count_over_time({category="auth_failure", source!="audit"}[10m]))
+          sum by (namespace, app) (count_over_time({category="auth_failure", source!~"audit|device"}[10m]))
       - record: loki:container_sessions:count5m
         expr: |
           sum by (user, object_namespace, name) (count_over_time({source="audit"} | json | subresource=~"exec|attach" [5m]))

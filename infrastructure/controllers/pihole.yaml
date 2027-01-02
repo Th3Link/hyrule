@@ -111,6 +111,10 @@ spec:
         - address=/yuvomi.luehr.dev/192.168.178.210
         - address=/grafana.luehr.dev/fd00::210
         - address=/grafana.luehr.dev/192.168.178.210
+        - address=/logs.luehr.dev/fd00::210
+        - address=/logs.luehr.dev/192.168.178.210
+        - address=/syslog.luehr.dev/fd00::227
+        - address=/syslog.luehr.dev/192.168.178.227
         - address=/hylia.luehr.dev/fd00::231
         - address=/hylia.luehr.dev/192.168.178.231
         - address=/eldin.luehr.dev/fd00::233

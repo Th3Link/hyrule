@@ -11,5 +11,6 @@ configMapGenerator:
   namespace: monitoring
   files:
   - loki-rules.yaml
+  - loki-rules-devices.yaml
 generatorOptions:
   disableNameSuffixHash: true
