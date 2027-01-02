@@ -11,7 +11,7 @@ sops -d --extract '["stringData"]["admin-password"]' infrastructure/monitoring/c
 | Operations Center (start page) | active alerts, state of nodes, Flux, volumes and certificates, recent changes |
 | Security | failed logins, Kubernetes API audit log, Talos API |
 | Logs | search in all logs |
-| GitHub | open pull requests and issues in all own repositories |
+| GitHub | open pull requests and issues of Th3Link, curvyo and overbalancing |
 
 The other dashboards (nodes, pods, volumes, ...) come with kube-prometheus-stack.
 
@@ -74,7 +74,8 @@ Dropped in `vector-config.yaml`, on purpose:
 - **Alerts:** `configs/rules/`. Counters from logs: `controllers/loki-rules.yaml`.
 
 - **GitHub token:** fine-grained, all repositories, read-only for *Contents*, *Issues*, *Pull requests*
-  and *Commit statuses*. Replace it with `sops infrastructure/monitoring/controllers/grafana-github-secret.yaml`,
+  and *Commit statuses*. Such a token belongs to one owner: of `curvyo` and `overbalancing` it sees
+  the public repositories only. Replace it with `sops infrastructure/monitoring/controllers/grafana-github-secret.yaml`,
   then restart Grafana: `kubectl -n monitoring rollout restart deploy/kube-prometheus-stack-grafana`.
 
 ## Remove it

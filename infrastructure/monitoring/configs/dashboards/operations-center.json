@@ -1130,7 +1130,7 @@
      "repository": "",
      "options": {
       "timeField": 4,
-      "query": "is:open"
+      "query": "is:open org:curvyo org:overbalancing"
      }
     }
    ],
