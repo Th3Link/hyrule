@@ -1,0 +1,223 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: prometheus-community
+  namespace: monitoring
+spec:
+  interval: 1h
+  url: https://prometheus-community.github.io/helm-charts
+---
+# Prometheus, Alertmanager, Grafana, node-exporter and kube-state-metrics
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 1h
+  timeout: 10m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: 97.3.1
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+  # Helm never updates CRDs on upgrade; let Flux do it with the chart
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    # Talos binds these to localhost, so they cannot be scraped
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeProxy:
+      enabled: false
+
+    prometheus:
+      prometheusSpec:
+        retention: 15d
+        retentionSize: 17GB
+        # Loki writes its counters here (loki-rules.yaml)
+        enableRemoteWriteReceiver: true
+        # Take every ServiceMonitor, PodMonitor and PrometheusRule in the cluster
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        resources:
+          requests:
+            cpu: 100m
+            memory: 1Gi
+          limits:
+            memory: 3Gi
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: longhorn
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 20Gi
+
+    prometheusOperator:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+
+    alertmanager:
+      alertmanagerSpec:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+        storage:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: longhorn
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 1Gi
+      # No notifications yet: alerts are only shown in Grafana. To send them
+      # somewhere, add a receiver here and name it in `route`.
+      config:
+        route:
+          receiver: "null"
+          group_by: [alertname, namespace]
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 12h
+          routes: []
+        receivers:
+          - name: "null"
+        inhibit_rules:
+          - source_matchers: [severity = critical]
+            target_matchers: [severity =~ "warning|info"]
+            equal: [namespace, alertname]
+          - source_matchers: [severity = warning]
+            target_matchers: [severity = info]
+            equal: [namespace, alertname]
+
+    prometheus-node-exporter:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+
+    kube-state-metrics:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+      # Ready state of the Flux objects as metric gotk_resource_info
+      rbac:
+        extraRules:
+          - apiGroups:
+              - source.toolkit.fluxcd.io
+              - kustomize.toolkit.fluxcd.io
+              - helm.toolkit.fluxcd.io
+            resources:
+              - gitrepositories
+              - helmrepositories
+              - ocirepositories
+              - kustomizations
+              - helmreleases
+            verbs: ["list", "watch"]
+      customResourceState:
+        enabled: true
+        config:
+          spec:
+            resources:
+              - groupVersionKind: {group: kustomize.toolkit.fluxcd.io, version: v1, kind: Kustomization}
+                metricNamePrefix: gotk
+                metrics: &flux
+                  - name: resource_info
+                    help: Current state of a Flux resource
+                    each:
+                      type: Info
+                      info:
+                        labelsFromPath:
+                          name: [metadata, name]
+                    labelsFromPath:
+                      exported_namespace: [metadata, namespace]
+                      ready: [status, conditions, "[type=Ready]", status]
+                      suspended: [spec, suspend]
+              - groupVersionKind: {group: helm.toolkit.fluxcd.io, version: v2, kind: HelmRelease}
+                metricNamePrefix: gotk
+                metrics: *flux
+              - groupVersionKind: {group: source.toolkit.fluxcd.io, version: v1, kind: GitRepository}
+                metricNamePrefix: gotk
+                metrics: *flux
+              - groupVersionKind: {group: source.toolkit.fluxcd.io, version: v1, kind: HelmRepository}
+                metricNamePrefix: gotk
+                metrics: *flux
+              - groupVersionKind: {group: source.toolkit.fluxcd.io, version: v1, kind: OCIRepository}
+                metricNamePrefix: gotk
+                metrics: *flux
+
+    grafana:
+      admin:
+        existingSecret: grafana-admin
+      defaultDashboardsTimezone: browser
+      # The volume can only be mounted by one pod
+      deploymentStrategy:
+        type: Recreate
+      persistence:
+        enabled: true
+        storageClassName: longhorn
+        size: 2Gi
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 768Mi
+      sidecar:
+        dashboards:
+          folderAnnotation: grafana_folder
+          provider:
+            foldersFromFilesStructure: true
+      grafana.ini:
+        server:
+          root_url: https://grafana.luehr.dev
+        analytics:
+          reporting_enabled: false
+          check_for_updates: false
+          check_for_plugin_updates: false
+        security:
+          cookie_secure: true
+          disable_gravatar: true
+        news:
+          news_feed_enabled: false
+        users:
+          allow_sign_up: false
+        dashboards:
+          default_home_dashboard_path: /tmp/dashboards/Operations/operations-center.json
+      additionalDataSources:
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki.monitoring:3100
+          jsonData:
+            maxLines: 1000
+      ingress:
+        enabled: true
+        ingressClassName: traefik-internal
+        hosts:
+          - grafana.luehr.dev

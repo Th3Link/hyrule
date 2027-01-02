@@ -1,0 +1,26 @@
+# Loki counts security-relevant log lines every minute and writes the numbers to
+# Prometheus. The alerts on them are in ../configs/rules/security.yaml.
+groups:
+  - name: security
+    interval: 1m
+    rules:
+      - record: loki:failed_logins:count10m
+        expr: |
+          sum by (namespace, app) (count_over_time({category="auth_failure", source!="audit"}[10m]))
+      - record: loki:container_sessions:count5m
+        expr: |
+          sum by (user, object_namespace, name) (count_over_time({source="audit"} | json | subresource=~"exec|attach" [5m]))
+      # Infrastructure controllers read secrets all the time
+      - record: loki:unexpected_secret_access:count5m
+        expr: |
+          sum by (user, verb, object_namespace) (count_over_time({source="audit"} | json | resource="secrets" | user!~"system:(apiserver|kube-controller-manager|node:.+)|system:serviceaccount:(flux-system|kube-system|cert-manager|traefik|longhorn|metallb|kubevirt|cdi|monitoring):.+" [5m]))
+      # Roles normally only change through Flux
+      - record: loki:permission_changes:count5m
+        expr: |
+          sum by (user, verb, resource, name) (count_over_time({source="audit"} | json | api_group="rbac.authorization.k8s.io" | verb=~"create|update|patch|delete|deletecollection" | user!~"system:serviceaccount:(flux-system|kube-system|kubevirt|cdi):.+|system:apiserver" [5m]))
+      - record: loki:api_denied:count10m
+        expr: |
+          sum by (user, code) (count_over_time({source="audit", category="auth_failure"} | json [10m]))
+      - record: loki:audit_unreadable:count15m
+        expr: |
+          sum by (node) (count_over_time({source="audit", level="error"}[15m]))

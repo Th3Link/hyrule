@@ -1,0 +1,52 @@
+# Security alerts. The metrics loki:* are counted from the logs, see
+# ../../controllers/loki-rules.yaml. rule_id and runbook: docs/monitoring.md
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: security-center
+  namespace: monitoring
+spec:
+  groups:
+    - name: security-center
+      rules:
+        - alert: ManyFailedLogins
+          expr: loki:failed_logins:count10m > 15
+          labels: {severity: warning, category: security, rule_id: SEC-001}
+          annotations:
+            summary: "{{ $value }} failed logins in 10 minutes at {{ $labels.app }}"
+            description: "Somebody guesses passwords, or a device uses an old one."
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-001
+        - alert: KubernetesApiDenied
+          expr: loki:api_denied:count10m > 20
+          labels: {severity: warning, category: security, rule_id: SEC-001}
+          annotations:
+            summary: "Kubernetes API refused {{ $labels.user }} {{ $value }} times in 10 minutes ({{ $labels.code }})"
+            description: "A workload lacks a permission, or somebody tries out what a stolen token may do."
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-001
+        - alert: ContainerSessionOpened
+          expr: loki:container_sessions:count5m > 0
+          labels: {severity: info, category: security, rule_id: SEC-003}
+          annotations:
+            summary: "{{ $labels.user }} opened a session in {{ $labels.object_namespace }}/{{ $labels.name }}"
+            description: "Expected while you work with kubectl exec, suspicious otherwise."
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-003
+        - alert: UnexpectedSecretAccess
+          expr: loki:unexpected_secret_access:count5m > 0
+          labels: {severity: warning, category: security, rule_id: SEC-004}
+          annotations:
+            summary: "{{ $labels.user }} used secrets in {{ $labels.object_namespace }} ({{ $labels.verb }})"
+            description: "Secrets were read or changed by a person or an unexpected service account."
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-004
+        - alert: PermissionsChanged
+          expr: loki:permission_changes:count5m > 0
+          labels: {severity: warning, category: security, rule_id: SEC-004}
+          annotations:
+            summary: "{{ $labels.user }} changed {{ $labels.resource }} {{ $labels.name }} ({{ $labels.verb }})"
+            description: "Roles normally only change through Flux."
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-004
+        - alert: AuditLogUnreadable
+          expr: loki:audit_unreadable:count15m > 0
+          labels: {severity: warning, category: security, rule_id: SEC-006}
+          annotations:
+            summary: "Audit log lines on {{ $labels.node }} cannot be parsed"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-006

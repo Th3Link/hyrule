@@ -1,0 +1,302 @@
+# Labels in Loki (few values each, everything else stays in the line):
+#   source     pods | talos | audit   (events come from events.yaml)
+#   node, namespace, app, container
+#   level      error | warning | info | debug | unknown
+#   category   auth_failure on failed logins, otherwise missing
+# `vector validate --no-environment` and the tests at the end check this file:
+#   vector test vector-config.yaml
+data_dir: /var/lib/vector
+
+sources:
+  pods:
+    type: kubernetes_logs
+    # Without old lines on the first start
+    ignore_older_secs: 3600
+    glob_minimum_cooldown_ms: 5000
+
+  talos:
+    type: file
+    include:
+      - /var/log/*.log
+    exclude:
+      # Every DNS lookup, and raw kernel audit records of firewall updates
+      - /var/log/dns-resolve-cache.log
+      - /var/log/auditd.log
+    read_from: end
+
+  audit:
+    type: file
+    include:
+      - /var/log/audit/kube/kube-apiserver.log
+    read_from: end
+    max_line_bytes: 1048576
+
+  self:
+    type: internal_metrics
+
+transforms:
+  pods_parsed:
+    type: remap
+    inputs: [pods]
+    source: |
+      k = .kubernetes
+      labels = object(k.pod_labels) ?? {}
+      app = labels."app.kubernetes.io/name" || labels.app || labels."k8s-app" || k.container_name
+      . = {
+        "timestamp": .timestamp,
+        "message": string(.message) ?? "",
+        "source": "pods",
+        "node": get_env_var("VECTOR_SELF_NODE_NAME") ?? "unknown",
+        "namespace": k.pod_namespace,
+        "app": app,
+        "container": k.container_name,
+        "pod": k.pod_name
+      }
+
+  talos_parsed:
+    type: remap
+    inputs: [talos]
+    drop_on_abort: true
+    source: |
+      service = replace(string!(.file), r'^.*/|\.log$', "")
+      message = string(.message) ?? ""
+      # The node console and every successful internal call, several per second
+      if service == "machined" && contains(message, " OK [") { abort }
+      if service == "controller-runtime" && contains(message, " DEBUG ") { abort }
+      . = {
+        "timestamp": now(),
+        "message": message,
+        "source": "talos",
+        "node": get_env_var("VECTOR_SELF_NODE_NAME") ?? "unknown",
+        "app": service
+      }
+
+  # Of about 1 GB a day only what answers "who changed or opened what". The full
+  # log stays on the control plane nodes for some days (/var/log/audit/kube).
+  audit_parsed:
+    type: remap
+    inputs: [audit]
+    drop_on_abort: true
+    source: |
+      raw = string(.message) ?? ""
+      e, err = parse_json(raw)
+      if err != null || !is_object(e) {
+        # Never drop silently what cannot be read
+        e = { "parse_error": true, "raw": raw }
+      } else {
+        stage = string(e.stage) ?? ""
+        verb = string(e.verb) ?? ""
+        user = string(e.user.username) ?? ""
+        group = string(e.objectRef.apiGroup) ?? ""
+        resource = string(e.objectRef.resource) ?? ""
+        sub = string(e.objectRef.subresource) ?? ""
+        code = to_int(e.responseStatus.code) ?? 0
+
+        # Flux compares with a dry run, nothing is written
+        if contains(string(e.requestURI) ?? "", "dryRun=All") { abort }
+
+        session = includes(["exec", "attach", "portforward"], sub)
+        # A session is logged when it starts, not hours later when it ends
+        if stage == "RequestReceived" { abort }
+        if stage == "ResponseStarted" && !session { abort }
+        if stage == "ResponseComplete" && session && code < 400 { abort }
+
+        denied = code == 401 || code == 403
+        sensitive = (resource == "secrets" && verb != "watch") || group == "rbac.authorization.k8s.io"
+        write = includes(["create", "update", "patch", "delete", "deletecollection"], verb)
+        routine = includes(["leases", "events", "nodes", "endpoints", "endpointslices",
+            "tokenreviews", "subjectaccessreviews", "selfsubjectaccessreviews", "selfsubjectrulesreviews"], resource) ||
+          includes(["status", "token"], sub) ||
+          # Writes the same objects again in an endless loop
+          user == "system:serviceaccount:kubevirt:kubevirt-operator"
+        if group == "rbac.authorization.k8s.io" && !write && !denied { abort }
+        if !(session || denied || sensitive || (write && !routine)) { abort }
+
+        e = compact({
+          "user": user,
+          "verb": verb,
+          "resource": resource,
+          "subresource": sub,
+          "api_group": group,
+          "object_namespace": e.objectRef.namespace,
+          "name": e.objectRef.name,
+          "code": code,
+          "ip": e.sourceIPs[0],
+          "user_agent": e.userAgent,
+          "impersonated": e.impersonatedUser.username,
+          "stage": stage,
+          "audit_id": e.auditID,
+          "time": e.stageTimestamp
+        })
+      }
+      ts = parse_timestamp(e.time, "%+") ?? now()
+      . = {
+        "timestamp": ts,
+        "message": encode_json(e),
+        "source": "audit",
+        "node": get_env_var("VECTOR_SELF_NODE_NAME") ?? "unknown",
+        "app": "kube-apiserver",
+        "level": "info"
+      }
+      if e.parse_error == true { .level = "error" }
+      if e.code == 401 || e.code == 403 {
+        .level = "warning"
+        .category = "auth_failure"
+      }
+
+  normalized:
+    type: remap
+    inputs: [pods_parsed, talos_parsed, audit_parsed]
+    source: |
+      m = string!(.message)
+      # Without colour codes, and without credentials that an app logs by accident
+      m = strip_ansi_escape_codes(m)
+      m = replace(m, r'(?i)(?P<k>\b(?:password|passwd|secret|token|access_token|refresh_token|api_?key|client_secret)["\x27]?\s*[=:]\s*["\x27]?)[^\s"\x27&,;}]{4,}', "${k}***")
+      m = replace(m, r'(?i)(?P<k>\b(?:bearer|basic)\s+)[a-z0-9+/_=.\-]{12,}', "${k}***")
+      m = replace(m, r'\b(?:ghp_|github_pat_|sk-ant-|tskey-)[A-Za-z0-9_\-]{8,}', "***")
+      .message = m
+
+      if !exists(.level) {
+        head = slice(m, 0, 400) ?? m
+        found = parse_regex(head, r'(?i)(?:"level"\s*:\s*"|\blevel=|\blvl=|\[|\b)(?P<l>fatal|panic|critical|error|err|warning|warn|info|notice|debug|trace)\b') ?? {}
+        l = downcase(string(found.l) ?? "")
+        .level = if includes(["fatal", "panic", "critical", "error", "err"], l) { "error" }
+          else if includes(["warning", "warn"], l) { "warning" }
+          else if includes(["info", "notice"], l) { "info" }
+          else if includes(["debug", "trace"], l) { "debug" }
+          else { "unknown" }
+      }
+
+      # Failed logins: sshd/PAM, Paperless, Home Assistant, Nextcloud,
+      # Mosquitto, Samba, Talos API and common wording of other apps
+      if .source != "audit" && match(m, r'(?i)failed password for|invalid user \S+ from|authentication failure|authentication failed|login failed|failed login|invalid (?:login|credentials|authentication)|wrong password|NT_STATUS_(?:WRONG_PASSWORD|LOGON_FAILURE|NO_SUCH_USER)|not authori[sz]ed|code = (?:Unauthenticated|PermissionDenied)') {
+        .category = "auth_failure"
+      }
+
+      # Traefik access log: answers 401 and 403
+      if .app == "traefik" {
+        a = parse_regex(m, r'^\S+ - \S+ \[[^\]]+\] "[^"]*" (?P<status>\d{3}) ') ?? {}
+        if exists(a.status) {
+          s = to_int(a.status) ?? 0
+          .level = if s >= 500 { "error" } else if s >= 400 { "warning" } else { "info" }
+          if s == 401 || s == 403 { .category = "auth_failure" }
+        }
+      }
+
+      .labels = compact({
+        "source": .source, "node": .node, "namespace": .namespace, "app": .app,
+        "container": .container, "level": .level, "category": .category
+      })
+      .metadata = compact({ "pod": .pod })
+
+sinks:
+  loki:
+    type: loki
+    inputs: [normalized]
+    endpoint: http://loki.monitoring:3100
+    encoding:
+      codec: text
+    out_of_order_action: accept
+    # Every field of `labels` becomes a label; missing ones are left out
+    labels:
+      "*": "{{ labels }}"
+    structured_metadata:
+      "*": "{{ metadata }}"
+    buffer:
+      # Loki can be away for a while; then reading pauses, nothing is dropped
+      type: disk
+      max_size: 536870912
+      when_full: block
+
+  metrics:
+    type: prometheus_exporter
+    inputs: [self]
+    address: 0.0.0.0:9598
+
+tests:
+  - name: secrets are masked and ordinary text stays
+    inputs:
+      - insert_at: normalized
+        type: log
+        log_fields:
+          source: pods
+          message: 'GET /x?token=abcdef123456&a=1 password: "hunter22" Authorization: Bearer abcdefghijklmnop level=warn'
+    outputs:
+      - extract_from: normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "GET /x?token=***&a=1 password: \"***\" Authorization: Bearer *** level=warn")
+              assert_eq!(.level, "warning")
+              assert!(!exists(.category))
+
+  - name: failed login
+    inputs:
+      - insert_at: normalized
+        type: log
+        log_fields:
+          source: pods
+          message: "[2027-01-02 10:00:00,000] [INFO] [paperless.auth] Login failed for user `x` from private IP `10.0.0.1`."
+    outputs:
+      - extract_from: normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.category, "auth_failure")
+              assert_eq!(.level, "info")
+
+  - name: traefik 401
+    inputs:
+      - insert_at: normalized
+        type: log
+        log_fields:
+          source: pods
+          app: traefik
+          message: '10.244.0.1 - - [02/Jan/2027:10:06:14 +0000] "GET /api HTTP/1.1" 401 251 "-" "-" 15107 "websecure-x@kubernetes" "http://10.244.4.73:80" 81ms'
+    outputs:
+      - extract_from: normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.category, "auth_failure")
+              assert_eq!(.level, "warning")
+
+  - name: audit keeps the start of an exec session
+    inputs:
+      - insert_at: audit_parsed
+        type: log
+        log_fields:
+          message: '{"stage":"ResponseStarted","verb":"get","requestURI":"/api/v1/namespaces/a/pods/b/exec?command=sh","user":{"username":"admin"},"sourceIPs":["10.0.0.1"],"objectRef":{"resource":"pods","subresource":"exec","namespace":"a","name":"b"},"responseStatus":{"code":101},"stageTimestamp":"2027-01-02T10:00:00.5Z"}'
+    outputs:
+      - extract_from: audit_parsed
+        conditions:
+          - type: vrl
+            source: |
+              e = parse_json!(.message)
+              assert_eq!(e.user, "admin")
+              assert_eq!(e.subresource, "exec")
+              assert_eq!(.timestamp, t'2027-01-02T10:00:00.5Z')
+
+  - name: audit keeps what it cannot parse
+    inputs:
+      - insert_at: audit_parsed
+        type: log
+        log_fields:
+          message: '{"stage":'
+    outputs:
+      - extract_from: audit_parsed
+        conditions:
+          - type: vrl
+            source: 'assert_eq!(.level, "error")'
+
+  - name: audit drops dry runs and leases
+    inputs:
+      - insert_at: audit_parsed
+        type: log
+        log_fields:
+          message: '{"stage":"ResponseComplete","verb":"patch","requestURI":"/api/v1/namespaces/a/secrets/b?dryRun=All","user":{"username":"u"},"objectRef":{"resource":"secrets"},"responseStatus":{"code":200}}'
+      - insert_at: audit_parsed
+        type: log
+        log_fields:
+          message: '{"stage":"ResponseComplete","verb":"update","requestURI":"/x","user":{"username":"u"},"objectRef":{"resource":"leases","apiGroup":"coordination.k8s.io"},"responseStatus":{"code":200}}'
+    no_outputs_from: [audit_parsed]
