@@ -35,6 +35,16 @@ talosctl -n 192.168.178.234 get machineconfig v1alpha1 -o jsonpath='{.spec}' \
   | sops --encrypt --filename-override talos/nodes/demise.yaml /dev/stdin > talos/nodes/demise.yaml
 ```
 
+## System extensions
+
+`schematic.yaml` lists the extensions in the installer image: iSCSI for Longhorn, `util-linux-tools`
+with `fstrim` for Longhorn's `vm-filesystem-trim` job, and ZFS. After a change, get the new ID and
+put it into the image in all files in `nodes/`, then upgrade node by node as below:
+
+```bash
+curl -X POST --data-binary @talos/schematic.yaml https://factory.talos.dev/schematics
+```
+
 ## Renovate PRs
 
 Merging a Renovate PR only changes the files here. Roll out by hand:

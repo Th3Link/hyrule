@@ -1,0 +1,7 @@
+# Talos system extensions of the installer image in nodes/*.yaml, see README.md
+customization:
+    systemExtensions:
+        officialExtensions:
+            - siderolabs/iscsi-tools
+            - siderolabs/util-linux-tools
+            - siderolabs/zfs
