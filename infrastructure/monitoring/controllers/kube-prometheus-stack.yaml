@@ -30,6 +30,10 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    defaultRules:
+      disabled:
+        # Always fires: Talos itself uses client certificates that live for minutes
+        KubeClientCertificateExpiration: true
     # Talos binds these to localhost, so they cannot be scraped
     kubeControllerManager:
       enabled: false

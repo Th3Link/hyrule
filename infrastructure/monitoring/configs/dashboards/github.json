@@ -66,7 +66,7 @@
      "repository": "",
      "options": {
       "timeField": 4,
-      "query": "is:open status:failure"
+      "query": "is:open status:failure org:curvyo org:overbalancing"
      }
     }
    ],
@@ -237,7 +237,7 @@
      "repository": "",
      "options": {
       "timeField": 4,
-      "query": "is:open"
+      "query": "is:open org:curvyo org:overbalancing"
      }
     }
    ],
@@ -409,7 +409,7 @@
      "repository": "",
      "options": {
       "timeField": 2,
-      "query": "is:merged"
+      "query": "is:merged org:curvyo org:overbalancing"
      }
     }
    ],
@@ -581,7 +581,7 @@
      "repository": "",
      "options": {
       "timeField": 0,
-      "query": "is:open -label:renovate"
+      "query": "is:open -label:renovate org:curvyo org:overbalancing"
      }
     }
    ],
@@ -647,7 +647,7 @@
         "value": [
          {
           "title": "Open on GitHub",
-          "url": "https://github.com/Th3Link/${__data.fields.Repository}/issues/${__data.fields[\"No.\"]}",
+          "url": "https://github.com/${__data.fields.Repository}/issues/${__data.fields[\"No.\"]}",
           "targetBlank": true
          }
         ]
