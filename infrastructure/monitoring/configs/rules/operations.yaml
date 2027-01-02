@@ -1,0 +1,96 @@
+# Alerts from metrics, in addition to the ones of kube-prometheus-stack (crash
+# loops, nodes not ready, full volumes, ...). rule_id and runbook: docs/monitoring.md
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: operations-center
+  namespace: monitoring
+spec:
+  groups:
+    - name: operations-center
+      rules:
+        - alert: ContainerOutOfMemory
+          expr: |
+            (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+              and on (namespace, pod, container)
+            (increase(kube_pod_container_status_restarts_total[30m]) > 0)
+          labels: {severity: warning, category: operations, rule_id: K8S-002}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) ran out of memory"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#k8s-002
+        - alert: LonghornVolumeDegraded
+          expr: longhorn_volume_robustness{state="degraded"} == 1
+          for: 30m
+          labels: {severity: warning, category: storage, rule_id: STO-001}
+          annotations:
+            summary: "Volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} has a missing replica"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sto-001
+        - alert: LonghornVolumeFaulted
+          expr: longhorn_volume_robustness{state="faulted"} == 1
+          for: 2m
+          labels: {severity: critical, category: storage, rule_id: STO-001}
+          annotations:
+            summary: "Volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} has failed"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sto-001
+        - alert: LonghornDiskAlmostFull
+          expr: longhorn_disk_usage_bytes / longhorn_disk_capacity_bytes > 0.85
+          for: 15m
+          labels: {severity: warning, category: storage, rule_id: STO-002}
+          annotations:
+            summary: "Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is {{ $value | humanizePercentage }} full"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sto-002
+        - alert: FluxNotReady
+          expr: max by (customresource_kind, exported_namespace, name) (gotk_resource_info{ready="False", suspended!="true"}) == 1
+          for: 15m
+          labels: {severity: warning, category: operations, rule_id: GIT-001}
+          annotations:
+            summary: "Flux cannot roll out {{ $labels.customresource_kind }} {{ $labels.exported_namespace }}/{{ $labels.name }}"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#git-001
+        - alert: CertificateExpiresSoon
+          expr: certmanager_certificate_expiration_timestamp_seconds - time() < 10 * 86400
+          for: 1h
+          labels: {severity: warning, category: operations, rule_id: OPS-001}
+          annotations:
+            summary: "Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }}"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#ops-001
+        - alert: ManyServerErrors
+          expr: |
+            sum by (service) (rate(traefik_service_requests_total{code=~"5.."}[10m]))
+              / sum by (service) (rate(traefik_service_requests_total[10m])) > 0.1
+              and sum by (service) (increase(traefik_service_requests_total{code=~"5.."}[10m])) > 20
+          for: 5m
+          labels: {severity: warning, category: operations, rule_id: OPS-002}
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of the requests to {{ $labels.service }} fail"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#ops-002
+        - alert: LogCollectorDown
+          expr: |
+            (kube_daemonset_status_desired_number_scheduled{namespace="monitoring", daemonset="vector"}
+              - kube_daemonset_status_number_ready{namespace="monitoring", daemonset="vector"}) > 0
+              or absent(kube_daemonset_status_number_ready{namespace="monitoring", daemonset="vector"})
+          for: 10m
+          labels: {severity: warning, category: security, rule_id: SEC-006}
+          annotations:
+            summary: "Logs are not collected on every node"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-006
+        - alert: LogSourceSilent
+          # Every node writes pod and Talos logs all the time, every control plane an audit log
+          expr: |
+            sum by (node, component_id) (rate(vector_component_received_events_total{component_id=~"pods|talos"}[30m])) == 0
+              or (sum by (node, component_id) (rate(vector_component_received_events_total{component_id="audit"}[30m])) == 0)
+                and on (node) kube_node_role{role="control-plane"}
+              or absent(vector_component_received_events_total{component_id="audit"})
+          for: 15m
+          labels: {severity: warning, category: security, rule_id: SEC-006}
+          annotations:
+            summary: "No {{ $labels.component_id }} logs from {{ $labels.node }}"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-006
+        - alert: LogsNotStored
+          expr: |
+            sum by (node) (increase(vector_component_errors_total{component_id="loki"}[15m])) > 0
+              or sum by (node) (increase(vector_component_discarded_events_total{component_id="loki", intentional="false"}[15m])) > 0
+          for: 15m
+          labels: {severity: warning, category: security, rule_id: SEC-006}
+          annotations:
+            summary: "Vector on {{ $labels.node }} cannot store logs in Loki"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-006
