@@ -21,6 +21,7 @@ configMapGenerator:
   - dashboards/operations-center.json
   - dashboards/security-center.json
   - dashboards/log-explorer.json
+  - dashboards/github.json
   options:
     disableNameSuffixHash: true
     labels:

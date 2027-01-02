@@ -11,6 +11,7 @@ sops -d --extract '["stringData"]["admin-password"]' infrastructure/monitoring/c
 | Operations Center (start page) | active alerts, state of nodes, Flux, volumes and certificates, recent changes |
 | Security | failed logins, Kubernetes API audit log, Talos API |
 | Logs | search in all logs |
+| GitHub | open pull requests and issues in all own repositories |
 
 The other dashboards (nodes, pods, volumes, ...) come with kube-prometheus-stack.
 
@@ -70,6 +71,10 @@ Dropped in `vector-config.yaml`, on purpose:
 - **Dashboards:** save a copy in Grafana, export it as JSON and put it into
   `configs/dashboards/`. Those from git cannot be changed in Grafana.
 - **Alerts:** `configs/rules/`. Counters from logs: `controllers/loki-rules.yaml`.
+
+- **GitHub token:** fine-grained, all repositories, read-only for *Contents*, *Issues*, *Pull requests*
+  and *Commit statuses*. Replace it with `sops infrastructure/monitoring/controllers/grafana-github-secret.yaml`,
+  then restart Grafana: `kubectl -n monitoring rollout restart deploy/kube-prometheus-stack-grafana`.
 
 ## Remove it
 

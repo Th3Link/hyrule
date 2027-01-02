@@ -1,0 +1,731 @@
+{
+ "uid": "github",
+ "title": "GitHub",
+ "description": "Pull requests and issues in all own repositories",
+ "tags": [
+  "operations-center"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": false,
+ "refresh": "5m",
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "links": [
+  {
+   "title": "Operations Center",
+   "type": "link",
+   "url": "/d/operations-center",
+   "keepTime": false
+  },
+  {
+   "title": "Security",
+   "type": "link",
+   "url": "/d/security-center",
+   "keepTime": false
+  },
+  {
+   "title": "Logs",
+   "type": "link",
+   "url": "/d/log-explorer",
+   "keepTime": false
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "table",
+   "title": "Open pull requests with failed checks",
+   "datasource": {
+    "type": "grafana-github-datasource",
+    "uid": "github"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 7
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-github-datasource",
+      "uid": "github"
+     },
+     "queryType": "Pull_Requests",
+     "owner": "Th3Link",
+     "repository": "",
+     "options": {
+      "timeField": 4,
+      "query": "is:open status:failure"
+     }
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "includeByName": {
+       "repository": true,
+       "number": true,
+       "title": true,
+       "author_login": true,
+       "updated_at": true,
+       "url": true
+      },
+      "renameByName": {
+       "repository": "Repository",
+       "repo": "Repository",
+       "number": "No.",
+       "title": "Title",
+       "author_login": "Author",
+       "author": "Author",
+       "is_draft": "Draft",
+       "updated_at": "Updated",
+       "merged_at": "Merged",
+       "created_at": "Created"
+      },
+      "indexByName": {
+       "repository": 0,
+       "number": 1,
+       "title": 2,
+       "author_login": 3,
+       "updated_at": 4
+      }
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Updated",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "left"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Title"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open on GitHub",
+          "url": "${__data.fields.url}",
+          "targetBlank": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No."
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Repository"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 220
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Author"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 140
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Updated"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       },
+       {
+        "id": "unit",
+        "value": "dateTimeFromNow"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "url"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom.viz",
+        "value": true
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 2,
+   "type": "table",
+   "title": "Open pull requests",
+   "datasource": {
+    "type": "grafana-github-datasource",
+    "uid": "github"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 7,
+    "w": 24,
+    "h": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-github-datasource",
+      "uid": "github"
+     },
+     "queryType": "Pull_Requests",
+     "owner": "Th3Link",
+     "repository": "",
+     "options": {
+      "timeField": 4,
+      "query": "is:open"
+     }
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "includeByName": {
+       "repository": true,
+       "number": true,
+       "title": true,
+       "author_login": true,
+       "updated_at": true,
+       "url": true
+      },
+      "renameByName": {
+       "repository": "Repository",
+       "repo": "Repository",
+       "number": "No.",
+       "title": "Title",
+       "author_login": "Author",
+       "author": "Author",
+       "is_draft": "Draft",
+       "updated_at": "Updated",
+       "merged_at": "Merged",
+       "created_at": "Created"
+      },
+      "indexByName": {
+       "repository": 0,
+       "number": 1,
+       "title": 2,
+       "author_login": 3,
+       "updated_at": 4
+      }
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Updated",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "left"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Title"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open on GitHub",
+          "url": "${__data.fields.url}",
+          "targetBlank": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No."
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Repository"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 220
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Author"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 140
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Updated"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       },
+       {
+        "id": "unit",
+        "value": "dateTimeFromNow"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "url"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom.viz",
+        "value": true
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "description": "At most 100 per query"
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "Merged pull requests",
+   "datasource": {
+    "type": "grafana-github-datasource",
+    "uid": "github"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 19,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-github-datasource",
+      "uid": "github"
+     },
+     "queryType": "Pull_Requests",
+     "owner": "Th3Link",
+     "repository": "",
+     "options": {
+      "timeField": 2,
+      "query": "is:merged"
+     }
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "includeByName": {
+       "repository": true,
+       "number": true,
+       "title": true,
+       "author_login": true,
+       "merged_at": true,
+       "url": true
+      },
+      "renameByName": {
+       "repository": "Repository",
+       "repo": "Repository",
+       "number": "No.",
+       "title": "Title",
+       "author_login": "Author",
+       "author": "Author",
+       "is_draft": "Draft",
+       "updated_at": "Updated",
+       "merged_at": "Merged",
+       "created_at": "Created"
+      },
+      "indexByName": {
+       "repository": 0,
+       "number": 1,
+       "title": 2,
+       "author_login": 3,
+       "merged_at": 4
+      }
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Merged",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "left"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Title"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open on GitHub",
+          "url": "${__data.fields.url}",
+          "targetBlank": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No."
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Repository"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 220
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Author"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 140
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Merged"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       },
+       {
+        "id": "unit",
+        "value": "dateTimeFromNow"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "url"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom.viz",
+        "value": true
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "description": "In the selected time"
+  },
+  {
+   "id": 4,
+   "type": "table",
+   "title": "Open issues",
+   "datasource": {
+    "type": "grafana-github-datasource",
+    "uid": "github"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 19,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-github-datasource",
+      "uid": "github"
+     },
+     "queryType": "Issues",
+     "owner": "Th3Link",
+     "repository": "",
+     "options": {
+      "timeField": 0,
+      "query": "is:open -label:renovate"
+     }
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "includeByName": {
+       "repo": true,
+       "number": true,
+       "title": true,
+       "author": true,
+       "created_at": true
+      },
+      "renameByName": {
+       "repository": "Repository",
+       "repo": "Repository",
+       "number": "No.",
+       "title": "Title",
+       "author_login": "Author",
+       "author": "Author",
+       "is_draft": "Draft",
+       "updated_at": "Updated",
+       "merged_at": "Merged",
+       "created_at": "Created"
+      },
+      "indexByName": {
+       "repo": 0,
+       "number": 1,
+       "title": 2,
+       "author": 3,
+       "created_at": 4
+      }
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Created",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "left"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Title"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open on GitHub",
+          "url": "https://github.com/Th3Link/${__data.fields.Repository}/issues/${__data.fields[\"No.\"]}",
+          "targetBlank": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No."
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Repository"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 220
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Author"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 140
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Created"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       },
+       {
+        "id": "unit",
+        "value": "dateTimeFromNow"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "url"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom.viz",
+        "value": true
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "description": "Created in the last year",
+   "timeFrom": "365d"
+  }
+ ]
+}

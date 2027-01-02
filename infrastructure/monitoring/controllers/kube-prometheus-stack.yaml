@@ -208,7 +208,25 @@ spec:
           allow_sign_up: false
         dashboards:
           default_home_dashboard_path: /tmp/dashboards/Operations/operations-center.json
+      plugins:
+        - grafana-github-datasource@2.13.0@https://grafana.com/api/plugins/grafana-github-datasource/versions/2.13.0/download
+      # Read-only token, see docs/monitoring.md
+      envValueFrom:
+        GITHUB_TOKEN:
+          secretKeyRef:
+            name: grafana-github
+            key: GITHUB_TOKEN
+            optional: true
       additionalDataSources:
+        - name: GitHub
+          uid: github
+          type: grafana-github-datasource
+          access: proxy
+          jsonData:
+            selectedAuthType: personal-access-token
+            githubPlan: github-basic
+          secureJsonData:
+            accessToken: $GITHUB_TOKEN
         - name: Loki
           uid: loki
           type: loki

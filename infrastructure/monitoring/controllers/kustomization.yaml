@@ -5,6 +5,7 @@ resources:
 - grafana-secret.yaml
 - kube-prometheus-stack.yaml
 - loki.yaml
+- grafana-github-secret.yaml
 configMapGenerator:
 # Mounted by Loki, which rereads the file every minute
 - name: loki-rules
