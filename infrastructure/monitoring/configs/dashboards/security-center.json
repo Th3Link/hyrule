@@ -601,13 +601,167 @@
    "description": "Calls with talosctl"
   },
   {
+   "id": 101,
+   "type": "row",
+   "title": "Suspicious activity in containers (Falco)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 102,
+   "type": "table",
+   "title": "Alerts by rule",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 22,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     },
+     "queryType": "instant",
+     "expr": "topk(50, sum by (rule, priority, ns, pod) (count_over_time({category=\"runtime\"} | json rule=\"rule\", priority=\"priority\", ns=\"output_fields[\\\"k8s.ns.name\\\"]\", pod=\"output_fields[\\\"k8s.pod.name\\\"]\" [$__range])))"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "priority": "Priority",
+       "rule": "Rule",
+       "ns": "Namespace",
+       "pod": "Pod",
+       "Value #A": "Count"
+      },
+      "indexByName": {
+       "priority": 0,
+       "rule": 1,
+       "ns": 2,
+       "pod": 3,
+       "Value #A": 4
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "left"
+     },
+     "noValue": "\u2013"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Priority"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Rule"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 260
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Count"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Count",
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "id": 103,
+   "type": "logs",
+   "title": "Falco messages",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 22,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     },
+     "queryType": "range",
+     "maxLines": 200,
+     "expr": "{category=\"runtime\"} | json msg=\"output\" | line_format \"{{.msg}}\""
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "showLabels": false,
+    "wrapLogMessage": true,
+    "enableLogDetails": true,
+    "sortOrder": "Descending",
+    "dedupStrategy": "none"
+   }
+  },
+  {
    "id": 11,
    "type": "row",
    "title": "Kubernetes API",
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 21,
+    "y": 30,
     "w": 24,
     "h": 1
    },
@@ -623,7 +777,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 22,
+    "y": 31,
     "w": 12,
     "h": 8
    },
@@ -741,7 +895,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 22,
+    "y": 31,
     "w": 12,
     "h": 8
    },
@@ -857,7 +1011,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 30,
+    "y": 39,
     "w": 12,
     "h": 8
    },
@@ -892,7 +1046,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 30,
+    "y": 39,
     "w": 12,
     "h": 8
    },

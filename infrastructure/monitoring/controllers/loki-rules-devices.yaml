@@ -1,0 +1,12 @@
+# Counters for devices outside the cluster, see ../configs/rules/devices.yaml
+groups:
+  - name: devices
+    interval: 1m
+    rules:
+      - record: loki:device_failed_logins:count10m
+        expr: |
+          sum by (node, app) (count_over_time({source="device", category="auth_failure"}[10m]))
+      # With a password only: a key cannot be guessed
+      - record: loki:device_password_logins:count10m
+        expr: |
+          sum by (node, app) (count_over_time({source="device", app=~"sshd.*"} |~ "Accepted (password|keyboard-interactive)" [10m]))

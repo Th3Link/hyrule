@@ -1,0 +1,55 @@
+# Sends the journal of a Linux machine to the log gateway. Setup: README.md
+# File on the machine: /etc/vector/vector.yaml
+data_dir: /var/lib/vector
+
+secret:
+  file:
+    type: directory
+    path: /etc/vector/secrets
+    remove_trailing_whitespace: true
+
+sources:
+  journal:
+    type: journald
+    # Vector's own messages would go round in circles
+    exclude_units: [vector]
+
+transforms:
+  # Only what is needed leaves the machine, without debug messages
+  reduced:
+    type: remap
+    inputs: [journal]
+    drop_on_abort: true
+    source: |
+      levels = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
+      p = to_int(.PRIORITY) ?? 6
+      if p == 7 { abort }
+      . = {
+        "timestamp": .timestamp,
+        "host": .host,
+        "app": .SYSLOG_IDENTIFIER || ._COMM || "unknown",
+        "level": get(levels, [p]) ?? "info",
+        "message": .message
+      }
+
+sinks:
+  gateway:
+    type: http
+    inputs: [reduced]
+    uri: https://logs.luehr.dev/
+    method: post
+    compression: gzip
+    auth:
+      strategy: basic
+      user: logs
+      password: SECRET[file.password]
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    buffer:
+      # While the gateway is not reachable (laptop on the road) up to 512 MB
+      # wait here, after that new lines are dropped
+      type: disk
+      max_size: 536870912
+      when_full: drop_newest

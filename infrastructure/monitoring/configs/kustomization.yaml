@@ -4,7 +4,10 @@ namespace: monitoring
 resources:
 - vector.yaml
 - events.yaml
+- log-gateway.yaml
+- log-gateway-secret.yaml
 - monitors.yaml
+- rules/devices.yaml
 - rules/operations.yaml
 - rules/security.yaml
 configMapGenerator:
@@ -12,12 +15,16 @@ configMapGenerator:
 - name: vector
   files:
   - vector.yaml=vector-config.yaml
+- name: log-gateway
+  files:
+  - vector.yaml=log-gateway-config.yaml
 - name: events
   files:
   - events.alloy
 # Grafana loads every ConfigMap with the label grafana_dashboard
 - name: dashboards-operations
   files:
+  - dashboards/devices.json
   - dashboards/operations-center.json
   - dashboards/security-center.json
   - dashboards/log-explorer.json
