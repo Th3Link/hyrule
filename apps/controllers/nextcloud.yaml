@@ -45,6 +45,11 @@ spec:
             enabled: true
         nextcloud:
             host: nextcloud.luehr.dev
+            # Setting this replaces the chart's default (fsGroup: 33), so repeat it.
+            # OnRootMismatch skips the chown of every file on each pod start.
+            podSecurityContext:
+                fsGroup: 33
+                fsGroupChangePolicy: OnRootMismatch
             existingSecret:
                 enabled: true
                 secretName: nextcloud-admin
