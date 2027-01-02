@@ -41,6 +41,10 @@ spec:
       name: apps-configs
     - kind: Kustomization
       name: vms
+    - kind: Kustomization
+      name: monitoring-controllers
+    - kind: Kustomization
+      name: monitoring-configs
   # Waiting for another Kustomization is neither success nor failure
   exclusionList:
     - "^Dependencies do not meet ready condition"

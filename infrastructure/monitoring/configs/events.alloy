@@ -1,0 +1,35 @@
+loki.source.kubernetes_events "cluster" {
+	log_format = "json"
+	forward_to = [loki.process.events.receiver]
+}
+
+loki.process "events" {
+	forward_to = [loki.write.default.receiver]
+
+	stage.json {
+		expressions = {type = "type", kind = "kind", reason = "reason"}
+	}
+	// The same label names as in vector-config.yaml
+	stage.template {
+		source   = "level"
+		template = "{{ if eq .type \"Warning\" }}warning{{ else }}info{{ end }}"
+	}
+
+	stage.static_labels {
+		values = {source = "events", app = "kubernetes-events"}
+	}
+
+	stage.labels {
+		values = {level = ""}
+	}
+
+	stage.label_drop {
+		values = ["job", "instance"]
+	}
+}
+
+loki.write "default" {
+	endpoint {
+		url = "http://loki.monitoring:3100/loki/api/v1/push"
+	}
+}
