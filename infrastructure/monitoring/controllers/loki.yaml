@@ -30,6 +30,11 @@ spec:
       auth_enabled: false
       commonConfig:
         replication_factor: 1
+        # A single pod has no others to find. With the default it looks itself up
+        # in DNS, is only listed there once ready, and gives up after a restart
+        ring:
+          kvstore:
+            store: inmemory
       storage:
         type: filesystem
       schemaConfig:

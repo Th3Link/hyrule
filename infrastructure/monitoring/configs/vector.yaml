@@ -51,7 +51,7 @@ spec:
           image: docker.io/timberio/vector:0.64.0-distroless-libc
           args: ["--config", "/etc/vector/vector.yaml"]
           env:
-            # One thread per CPU core (20) needs more than 512 Mi for the patterns
+            # The default, one thread per CPU core (20), needs several times the memory
             - name: VECTOR_THREADS
               value: "2"
             - name: VECTOR_SELF_NODE_NAME

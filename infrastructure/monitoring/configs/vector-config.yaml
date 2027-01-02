@@ -13,6 +13,14 @@ sources:
     # Without old lines on the first start
     ignore_older_secs: 3600
     glob_minimum_cooldown_ms: 5000
+    # Vector copies these to every line. KubeVirt sets more than 500 labels
+    # (32 kB) on each node, which took all the memory. None of them is used.
+    node_annotation_fields:
+      node_labels: ""
+    namespace_annotation_fields:
+      namespace_labels: ""
+    pod_annotation_fields:
+      pod_annotations: ""
 
   talos:
     type: file
