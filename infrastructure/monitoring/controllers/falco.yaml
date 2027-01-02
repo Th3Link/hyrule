@@ -1,0 +1,85 @@
+---
+# Own namespace: Falco may look into every process on the node
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: falco
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: falcosecurity
+  namespace: falco
+spec:
+  interval: 1h
+  url: https://falcosecurity.github.io/charts
+---
+# Watches system calls on every node and reports suspicious ones (a shell in a
+# container, reading of password files, ...). It only reports, it never blocks.
+# Its JSON lines reach Loki through vector like every other pod log.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: falco
+  namespace: falco
+spec:
+  interval: 1h
+  timeout: 10m
+  chart:
+    spec:
+      chart: falco
+      version: 9.2.2
+      sourceRef:
+        kind: HelmRepository
+        name: falcosecurity
+  values:
+    driver:
+      # No kernel module: Talos does not allow one
+      kind: modern_ebpf
+      modernEbpf:
+        # Single capabilities instead of a privileged container
+        leastPrivileged: true
+      loader:
+        enabled: false
+    # Rules and plugin come with the image, so they only change with its version
+    falcoctl:
+      artifact:
+        install:
+          enabled: false
+        follow:
+          enabled: false
+    collectors:
+      containerEngine:
+        engines:
+          docker:
+            enabled: false
+          podman:
+            enabled: false
+          containerd:
+            enabled: false
+          lxc:
+            enabled: false
+          libvirt_lxc:
+            enabled: false
+          bpm:
+            enabled: false
+          cri:
+            sockets: ["/run/containerd/containerd.sock"]
+    falco:
+      json_output: true
+      priority: notice
+      syslog_output:
+        enabled: false
+    tolerations:
+      - operator: Exists
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi

@@ -50,3 +50,21 @@ spec:
           annotations:
             summary: "Audit log lines on {{ $labels.node }} cannot be parsed"
             runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-006
+        - alert: FalcoCritical
+          expr: loki:falco_alerts:count5m{priority=~"Critical|Alert|Emergency"} > 0
+          labels: {severity: critical, category: security, rule_id: SEC-005}
+          annotations:
+            summary: "{{ $labels.rule }}: {{ $labels.object_namespace }}/{{ $labels.object_pod }}"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-005
+        - alert: FalcoWarning
+          expr: loki:falco_alerts:count5m{priority=~"Warning|Error"} > 0
+          labels: {severity: warning, category: security, rule_id: SEC-005}
+          annotations:
+            summary: "{{ $labels.rule }}: {{ $labels.object_namespace }}/{{ $labels.object_pod }}"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-005
+        - alert: FalcoNotice
+          expr: loki:falco_alerts:count5m{priority=~"Notice"} > 0
+          labels: {severity: info, category: security, rule_id: SEC-003}
+          annotations:
+            summary: "{{ $labels.rule }}: {{ $labels.object_namespace }}/{{ $labels.object_pod }}"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-003

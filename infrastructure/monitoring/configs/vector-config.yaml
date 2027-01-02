@@ -2,7 +2,7 @@
 #   source     pods | talos | audit   (events come from events.yaml)
 #   node, namespace, app, container
 #   level      error | warning | info | debug | unknown
-#   category   auth_failure on failed logins, otherwise missing
+#   category   auth_failure on failed logins, runtime on Falco alerts, otherwise missing
 # `vector validate --no-environment` and the tests at the end check this file:
 #   vector test vector-config.yaml
 data_dir: /var/lib/vector
@@ -183,6 +183,18 @@ transforms:
         }
       }
 
+      # Falco alert, not one of its own status lines
+      if .app == "falco" {
+        f = object(parse_json(m) ?? {}) ?? {}
+        if exists(f.rule) {
+          p = downcase(string(f.priority) ?? "")
+          .level = if includes(["emergency", "alert", "critical", "error"], p) { "error" }
+            else if p == "warning" { "warning" }
+            else { "info" }
+          .category = "runtime"
+        }
+      }
+
       .labels = compact({
         "source": .source, "node": .node, "namespace": .namespace, "app": .app,
         "container": .container, "level": .level, "category": .category
@@ -260,6 +272,22 @@ tests:
             source: |
               assert_eq!(.category, "auth_failure")
               assert_eq!(.level, "warning")
+
+  - name: falco alert
+    inputs:
+      - insert_at: normalized
+        type: log
+        log_fields:
+          source: pods
+          app: falco
+          message: '{"hostname":"x","output":"A shell was spawned","priority":"Notice","rule":"Terminal shell in container","output_fields":{"k8s.ns.name":"a"}}'
+    outputs:
+      - extract_from: normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.category, "runtime")
+              assert_eq!(.level, "info")
 
   - name: audit keeps the start of an exec session
     inputs:

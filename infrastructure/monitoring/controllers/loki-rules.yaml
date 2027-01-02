@@ -24,3 +24,6 @@ groups:
       - record: loki:audit_unreadable:count15m
         expr: |
           sum by (node) (count_over_time({source="audit", level="error"}[15m]))
+      - record: loki:falco_alerts:count5m
+        expr: |
+          sum by (rule, priority, object_namespace, object_pod) (count_over_time({category="runtime"} | json rule="rule", priority="priority", object_namespace="output_fields[\"k8s.ns.name\"]", object_pod="output_fields[\"k8s.pod.name\"]" [5m]))

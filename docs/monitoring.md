@@ -19,6 +19,7 @@ The other dashboards (nodes, pods, volumes, ...) come with kube-prometheus-stack
 ```
 pods, Talos, audit log ──> vector (every node) ──> loki ──┐
 Kubernetes events ───────> events (alloy) ───────> loki   ├─> grafana
+falco (every node) ──────> pod logs
 metrics ─────────────────> prometheus ─> alertmanager ────┘
                                ^── counters from loki (loki-rules.yaml)
 ```
@@ -85,7 +86,7 @@ which app, which user name? A phone or script with an old password is the usual 
 Unknown names or a reachable service: change the password, check who can reach it.
 
 ### SEC-003
-Somebody opened a shell in a container (`kubectl exec`). Not you? Then the kubeconfig has
+Somebody opened a shell in a container (`kubectl exec`, or seen by Falco). Not you? Then the kubeconfig has
 leaked: the audit line shows address and client. Renew the access (`talosctl kubeconfig`
 needs the Talos client certificate).
 
@@ -93,6 +94,12 @@ needs the Talos client certificate).
 A person or an unexpected service account used secrets, or changed roles. Expected while
 you do it yourself. A service account that needs its secrets regularly belongs into the
 exceptions in `loki-rules.yaml`.
+
+### SEC-005
+Falco saw suspicious activity in a container or on a node. Dashboard *Security*, row
+*Suspicious activity*: which program, which file, which pod? New apps sometimes do such things on
+purpose; then add an exception under `customRules` in `falco.yaml`. Otherwise stop the workload
+and look at its image.
 
 ### SEC-006
 Logs are missing. `kubectl -n monitoring get pods -l app=vector -o wide` and
