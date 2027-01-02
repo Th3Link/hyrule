@@ -2,16 +2,21 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: monitoring
 resources:
+- blackbox.yaml
 - vector.yaml
 - events.yaml
 - log-gateway.yaml
 - log-gateway-secret.yaml
 - monitors.yaml
+- rules/apps.yaml
 - rules/devices.yaml
 - rules/operations.yaml
 - rules/security.yaml
 configMapGenerator:
 # The name contains a hash of the content, so a change restarts the pods
+- name: blackbox
+  files:
+  - blackbox.yaml=blackbox-config.yaml
 - name: vector
   files:
   - vector.yaml=vector-config.yaml

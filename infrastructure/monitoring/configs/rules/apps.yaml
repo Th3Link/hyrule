@@ -1,0 +1,27 @@
+# Alerts from opening the apps (blackbox.yaml). rule_id and runbook: docs/monitoring.md
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: apps
+  namespace: monitoring
+spec:
+  groups:
+    - name: apps
+      rules:
+        # An upgrade takes a few minutes and is no reason for an alert
+        - alert: NextcloudMaintenance
+          expr: probe_failed_due_to_regex{job="app-nextcloud"} == 1
+          for: 15m
+          labels: {severity: critical, category: operations, rule_id: APP-001}
+          annotations:
+            summary: "Nextcloud is stuck in maintenance mode or in an unfinished upgrade"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#app-001
+        - alert: NextcloudDown
+          expr: |
+            (probe_success{job="app-nextcloud"} == 0 unless probe_failed_due_to_regex{job="app-nextcloud"} == 1)
+              or absent(probe_success{job="app-nextcloud"})
+          for: 15m
+          labels: {severity: critical, category: operations, rule_id: APP-002}
+          annotations:
+            summary: "Nextcloud does not answer, or is no longer checked"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#app-002
