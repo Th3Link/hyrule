@@ -3,5 +3,11 @@ kind: Kustomization
 resources:
 - metallb.yaml
 - longhorn.yaml
+# CRDs for the csi-snapshotter that comes with Longhorn: without them it logs an
+# error every few seconds. Same version as longhornio/csi-snapshotter in
+# https://github.com/longhorn/longhorn/blob/v1.13.0/deploy/longhorn-images.txt
+- https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.6.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml
+- https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.6.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshotcontents.yaml
+- https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.6.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml
 - longhorn-storageclass-retain.yaml
 - longhorn-storageclass-vm.yaml
