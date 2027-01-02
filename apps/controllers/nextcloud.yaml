@@ -57,6 +57,16 @@ spec:
                 passwordKey: password
         ingress:
             enabled: true
+        # An image update runs the Nextcloud upgrade before the web server starts.
+        # Without this the liveness probe kills it after 30 seconds, which leaves
+        # Nextcloud in maintenance mode. Allows up to 30 minutes.
+        startupProbe:
+            enabled: true
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 180
+            successThreshold: 1
         phpClientHttpsFix:
             enabled: true
             protocol: https
