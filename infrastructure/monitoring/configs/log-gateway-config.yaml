@@ -1,0 +1,166 @@
+# Labels in Loki: source=device, node (name of the device), app, level, category
+# Tests: vector test log-gateway-config.yaml
+data_dir: /var/lib/vector
+
+secret:
+  file:
+    type: directory
+    path: /secrets
+    remove_trailing_whitespace: true
+
+sources:
+  # Agents with docs/external-logs/vector-agent.yaml
+  agents:
+    type: http_server
+    address: 0.0.0.0:8080
+    auth:
+      strategy: basic
+      username: logs
+      password: SECRET[file.password]
+    framing:
+      method: newline_delimited
+    decoding:
+      codec: json
+
+  # Read as plain text: the syslog source would drop what it cannot parse
+  syslog_udp:
+    type: socket
+    mode: udp
+    address: 0.0.0.0:5514
+
+  syslog_tcp:
+    type: socket
+    mode: tcp
+    address: 0.0.0.0:5514
+
+  self:
+    type: internal_metrics
+
+transforms:
+  # Anybody in the home network can send syslog: one device must not fill the volume
+  syslog_limited:
+    type: throttle
+    inputs: [syslog_udp, syslog_tcp]
+    key_field: "{{ host }}"
+    threshold: 3000
+    window_secs: 60
+
+  syslog_parsed:
+    type: remap
+    inputs: [syslog_limited]
+    source: |
+      raw = strip_whitespace(string(.message) ?? "")
+      ip = string(.host) ?? "unknown"
+      s = parse_syslog(raw) ?? {}
+      # Clocks of small devices are often wrong: the time of arrival counts
+      . = {
+        "timestamp": now(),
+        "message": string(s.message) ?? raw,
+        "node": string(s.hostname) ?? ip,
+        "app": string(s.appname) ?? "syslog",
+        "level": string(s.severity) ?? "",
+        "ip": ip
+      }
+
+  agents_parsed:
+    type: remap
+    inputs: [agents]
+    source: |
+      ts = parse_timestamp(.timestamp, "%+") ?? now()
+      # Loki refuses lines older than a week
+      if to_unix_timestamp(now()) - to_unix_timestamp(ts) > 518400 { ts = now() }
+      . = {
+        "timestamp": ts,
+        "message": string(.message) ?? encode_json(.),
+        "node": string(.host) ?? "unknown",
+        "app": string(.app) ?? "unknown",
+        "level": string(.level) ?? ""
+      }
+
+  # Credentials and failed logins as in vector-config.yaml
+  normalized:
+    type: remap
+    inputs: [syslog_parsed, agents_parsed]
+    source: |
+      m = strip_ansi_escape_codes(string!(.message))
+      m = replace(m, r'(?i)(?P<k>\b(?:password|passwd|secret|token|access_token|refresh_token|api_?key|client_secret)["\x27]?\s*[=:]\s*["\x27]?)[^\s"\x27&,;}]{4,}', "${k}***")
+      m = replace(m, r'(?i)(?P<k>\b(?:bearer|basic)\s+)[a-z0-9+/_=.\-]{12,}', "${k}***")
+      m = replace(m, r'\b(?:ghp_|github_pat_|sk-ant-|tskey-)[A-Za-z0-9_\-]{8,}', "***")
+      .message = m
+
+      l = downcase(string!(.level))
+      .level = if includes(["emerg", "alert", "crit", "err", "error", "critical"], l) { "error" }
+        else if includes(["warning", "warn"], l) { "warning" }
+        else if includes(["notice", "info"], l) { "info" }
+        else if l == "debug" { "debug" }
+        else { "unknown" }
+
+      category = null
+      if match(m, r'(?i)failed password for|invalid user \S+ from|authentication failure|authentication failed|login failed|failed login|invalid (?:login|credentials|authentication)|wrong password|NT_STATUS_(?:WRONG_PASSWORD|LOGON_FAILURE|NO_SUCH_USER)|not authori[sz]ed') {
+        category = "auth_failure"
+      }
+      # Names come from outside: keep them short and simple
+      node = replace(downcase(string!(.node)), r'[^a-z0-9._:\-]', "_")
+      app = replace(string!(.app), r'[^A-Za-z0-9._:@/\-]', "_")
+      .node = truncate(node, 60)
+      .app = truncate(app, 60)
+      .labels = compact({
+        "source": "device", "node": .node, "app": .app, "level": .level, "category": category
+      })
+      .metadata = compact({ "ip": .ip })
+
+sinks:
+  loki:
+    type: loki
+    inputs: [normalized]
+    endpoint: http://loki.monitoring:3100
+    encoding:
+      codec: text
+    out_of_order_action: accept
+    labels:
+      "*": "{{ labels }}"
+    structured_metadata:
+      "*": "{{ metadata }}"
+    acknowledgements:
+      enabled: true
+    buffer:
+      type: disk
+      max_size: 536870912
+      when_full: block
+
+  metrics:
+    type: prometheus_exporter
+    inputs: [self]
+    address: 0.0.0.0:9598
+
+tests:
+  - name: syslog of a device
+    inputs:
+      - insert_at: syslog_parsed
+        type: log
+        log_fields:
+          host: 192.168.178.50
+          message: "<35>Jan  2 10:00:00 NAS01 sshd[77]: Failed password for root from 10.0.0.1 port 22 ssh2"
+    outputs:
+      - extract_from: normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.labels, {"source": "device", "node": "nas01", "app": "sshd", "level": "error", "category": "auth_failure"})
+              assert_eq!(.metadata.ip, "192.168.178.50")
+
+  - name: plain text is kept under the address of the device
+    inputs:
+      - insert_at: syslog_parsed
+        type: log
+        log_fields:
+          host: 192.168.178.51
+          message: "boot ok, wifi password=geheim123\n"
+    outputs:
+      - extract_from: normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "boot ok, wifi password=***")
+              assert_eq!(.labels.node, "192.168.178.51")
+              assert_eq!(.labels.level, "unknown")

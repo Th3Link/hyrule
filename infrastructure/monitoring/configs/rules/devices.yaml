@@ -1,0 +1,32 @@
+# Devices outside the cluster. Setup and runbook: docs/external-logs/README.md
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: devices
+  namespace: monitoring
+spec:
+  groups:
+    - name: devices
+      rules:
+        - alert: DeviceManyFailedLogins
+          # A server on the internet sees some all the time
+          expr: loki:device_failed_logins:count10m > 50
+          labels: {severity: warning, category: security, rule_id: SEC-001}
+          annotations:
+            summary: "{{ $value }} failed logins in 10 minutes at {{ $labels.node }} ({{ $labels.app }})"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/external-logs/README.md#sec-001
+        - alert: DeviceLoginAfterFailures
+          expr: |
+            loki:device_password_logins:count10m > 0
+              and on (node) sum by (node) (loki:device_failed_logins:count10m) > 5
+          labels: {severity: critical, category: security, rule_id: SEC-002}
+          annotations:
+            summary: "Password login at {{ $labels.node }} right after many failed ones"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/external-logs/README.md#sec-002
+        - alert: LogGatewayDown
+          expr: kube_deployment_status_replicas_available{namespace="monitoring", deployment="log-gateway"} == 0
+          for: 10m
+          labels: {severity: warning, category: security, rule_id: SEC-006}
+          annotations:
+            summary: "Devices outside the cluster cannot deliver logs"
+            runbook_url: https://github.com/Th3Link/hyrule/blob/main/docs/monitoring.md#sec-006

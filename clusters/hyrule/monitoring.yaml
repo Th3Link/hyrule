@@ -40,3 +40,7 @@ spec:
   path: ./infrastructure/monitoring/configs
   prune: true
   wait: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
