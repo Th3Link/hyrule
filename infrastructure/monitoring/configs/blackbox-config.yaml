@@ -1,0 +1,15 @@
+modules:
+  # Nextcloud answers status.php with 200 even in maintenance mode, so look at the content.
+  # Goes through Traefik with the public name: pods cannot resolve it to the right address.
+  nextcloud:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      headers:
+        Host: nextcloud.luehr.dev
+      tls_config:
+        server_name: nextcloud.luehr.dev
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '"maintenance":false,"needsDbUpgrade":false'

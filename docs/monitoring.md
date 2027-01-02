@@ -21,7 +21,7 @@ The other dashboards (nodes, pods, volumes, ...) come with kube-prometheus-stack
 pods, Talos, audit log ──> vector (every node) ──> loki ──┐
 Kubernetes events ───────> events (alloy) ───────> loki   ├─> grafana
 falco (every node) ──────> pod logs
-metrics ─────────────────> prometheus ─> alertmanager ────┘
+metrics, blackbox ───────> prometheus ─> alertmanager ────┘
                                ^── counters from loki (loki-rules.yaml)
 ```
 
@@ -132,3 +132,17 @@ cert-manager renews 15 days before expiry, so this one failed several times:
 ### OPS-002
 Dashboard *Logs*, app of the service, level error. Did Flux just roll out something?
 See *Rollouts by Flux* on the start page.
+
+### APP-001
+Nextcloud answers, but has been in maintenance mode or needs a database upgrade for 15 minutes,
+usually after an interrupted update. Make sure no upgrade or backup is running, then:
+
+```bash
+kubectl -n nextcloud logs deploy/nextcloud -c nextcloud --tail=50
+kubectl -n nextcloud exec deploy/nextcloud -c nextcloud -- su -s /bin/sh www-data -c 'cd /var/www/html && php occ upgrade'
+kubectl -n nextcloud exec deploy/nextcloud -c nextcloud -- su -s /bin/sh www-data -c 'cd /var/www/html && php occ maintenance:mode --off'
+```
+
+### APP-002
+Nextcloud cannot be opened through Traefik. `kubectl -n nextcloud get pods`, then Traefik and the
+certificate. If Nextcloud works, the check itself is down: `kubectl -n monitoring get pods -l app=blackbox`.
